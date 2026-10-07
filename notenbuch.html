@@ -518,6 +518,27 @@
   }
   .s-notiz-zeile span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .s-notiz-mehr { font-size: 0.75rem; color: var(--muted); }
+  .s-ha-spalte { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  .s-ha-vorschau {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    cursor: pointer;
+    border-left: 3px solid var(--bad);
+    padding: 2px 0 2px 8px;
+  }
+  .s-ha-zeile { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; overflow: hidden; }
+  .s-ha-zeile .ha-datum {
+    flex: none;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--bad);
+    background: var(--danger-bg);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  .s-ha-zeile span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .s-ha-mehr { font-size: 0.75rem; color: var(--muted); }
 
   /* ---------- Notenchips ---------- */
   .grade {
@@ -863,6 +884,14 @@ function heutigesDatum() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+// Wandelt ein Datum aus <input type="date"> (YYYY-MM-DD) für die Anzeige ins deutsche Format (DD.MM.YYYY).
+function datumDeutsch(iso) {
+  if (!iso) return "";
+  const [j, m, t] = iso.split("-");
+  if (!j || !m || !t) return iso;
+  return `${t}.${m}.${j}`;
+}
+
 function neueKlasse(name, fach, schuljahr, notensystem) {
   return {
     id: uid(), name, fach, schuljahr,
@@ -1148,6 +1177,7 @@ function migriere(st) {
     }
     for (const s of kl.schueler || []) {
       if (!s.notizen) s.notizen = [];
+      if (!s.hausaufgaben) s.hausaufgaben = [];
     }
     if (!kl.kategorien) {
       // Alte Dateien hatten ein festes gewichte-Objekt in kl.einstellungen statt kl.kategorien
@@ -1892,12 +1922,12 @@ function renderSchuelerAuszug(m, kl) {
       zeilen += `<tr>
         <td>${escapeHtml(l.titel)}${eigeneKat !== top.label ? ` <span class="hint">(${escapeHtml(eigeneKat)})</span>` : ""}</td>
         <td class="num">HJ${l.halbjahr}</td>
-        <td>${istTendenz ? "–" : (l.datum || "–")}</td>
+        <td>${istTendenz ? "–" : (l.datum ? datumDeutsch(l.datum) : "–")}</td>
         <td class="num" style="background:${hjFarbe(l.halbjahr)}">${n === null ? "–" : chip(n, l.system === "np" ? 0 : 2, false, l.system)}</td>
       </tr>`;
       if (eintraege.length) {
         const verlauf = [...eintraege].sort((a, b) => a.datum.localeCompare(b.datum))
-          .map(x => `${x.datum} ${TENDENZ_BESCHRIFTUNG[x.wert] ?? x.wert}`).join(" · ");
+          .map(x => `${datumDeutsch(x.datum)} ${TENDENZ_BESCHRIFTUNG[x.wert] ?? x.wert}`).join(" · ");
         zeilen += `<tr class="tend-verlauf-zeile"><td colspan="4"><span class="tend-verlauf-text">Verlauf: ${escapeHtml(verlauf)}</span></td></tr>`;
       }
     }
@@ -1933,7 +1963,7 @@ function renderSchuelerAuszug(m, kl) {
       <div class="table-scroll"><table>
         <tr><th style="width:110px">Datum</th><th>Notiz</th></tr>
         ${notizenSortiert.map(n => `<tr class="${n.druckbar ? "" : "notiz-intern"}">
-          <td>${n.datum || "–"}${n.druckbar ? "" : ' <span class="hint">(nur intern)</span>'}</td>
+          <td>${n.datum ? datumDeutsch(n.datum) : "–"}${n.druckbar ? "" : ' <span class="hint">(nur intern)</span>'}</td>
           <td>${escapeHtml(n.text).replace(/\n/g, "<br>")}</td>
         </tr>`).join("")}
       </table></div>`;
@@ -1976,7 +2006,7 @@ function renderLeistungen(m, kl) {
       <td><span class="typ-badge">${escapeHtml(kategorieLabel(kl, l.typ))}</span></td>
       <td><strong>${escapeHtml(l.titel)}</strong></td>
       <td class="num">HJ${l.halbjahr}</td>
-      <td>${l.datum || "–"}</td>
+      <td>${l.datum ? datumDeutsch(l.datum) : "–"}</td>
       <td class="num">${fmtFaktor(l.gewicht)}</td>
       <td>${eingabe}</td>
       <td class="num">${anz}/${kl.schueler.length}</td>
@@ -2557,7 +2587,7 @@ function renderSchueler(m, kl) {
   let rows = kl.schueler.map((s, i) => {
     const notizenSortiert = [...s.notizen].sort((a, b) => b.datum.localeCompare(a.datum));
     const vorschauZeilen = notizenSortiert.slice(0, 2)
-      .map(n => `<div class="s-notiz-zeile"><span class="notiz-datum">${n.datum || "–"}</span><span>${escapeHtml(n.text).replace(/\n/g, " ")}</span></div>`)
+      .map(n => `<div class="s-notiz-zeile"><span class="notiz-datum">${n.datum ? datumDeutsch(n.datum) : "–"}</span><span>${escapeHtml(n.text).replace(/\n/g, " ")}</span></div>`)
       .join("");
     const notizenZelle = notizenSortiert.length
       ? `<div class="s-notiz-vorschau" data-snotiz="${s.id}" title="Notizen bearbeiten">
@@ -2565,17 +2595,29 @@ function renderSchueler(m, kl) {
           ${notizenSortiert.length > 2 ? `<span class="s-notiz-mehr">+${notizenSortiert.length - 2} weitere</span>` : ""}
         </div>`
       : `<button class="small action" data-snotiz="${s.id}">+ Notiz</button>`;
+    const haSortiert = [...s.hausaufgaben].sort((a, b) => b.datum.localeCompare(a.datum));
+    const haZeilen = haSortiert.slice(0, 2)
+      .map(h => `<div class="s-ha-zeile"><span class="ha-datum">${datumDeutsch(h.datum)}</span><span>${h.text ? escapeHtml(h.text) : "HA fehlt"}</span></div>`)
+      .join("");
+    const haZelle = `<div class="s-ha-spalte">
+        ${haSortiert.length ? `<div class="s-ha-vorschau" data-ha="${s.id}" title="Einträge bearbeiten">
+            ${haZeilen}
+            ${haSortiert.length > 2 ? `<span class="s-ha-mehr">+${haSortiert.length - 2} weitere</span>` : ""}
+          </div>` : ""}
+        <button class="small action" data-haschnell="${s.id}" title="Fehlende Hausaufgabe mit heutigem Datum erfassen">+ HA fehlt (heute)</button>
+      </div>`;
     return `<tr>
     <td class="num">${i + 1}</td>
     <td class="s-c-del"><button class="small icon-btn danger" data-sdel="${s.id}" title="${escapeHtml(s.name)} aus der Klasse entfernen" aria-label="${escapeHtml(s.name)} entfernen">🗑</button></td>
     <td><input data-sname="${s.id}" value="${escapeHtml(s.name)}" style="width:100%;border-color:transparent;background:transparent"></td>
-    <td>${notizenZelle}</td></tr>`;
+    <td>${notizenZelle}</td>
+    <td>${haZelle}</td></tr>`;
   }).join("");
   m.innerHTML = `<div class="card">
     <h2>Schülerliste (${kl.schueler.length})</h2>
     <div class="table-scroll"><table class="schueler-tabelle">
-      <colgroup><col style="width:36px"><col style="width:40px"><col style="width:30%"><col></colgroup>
-      <tr><th>#</th><th></th><th>Name</th><th>Notizen</th></tr>${rows}
+      <colgroup><col style="width:36px"><col style="width:40px"><col style="width:24%"><col style="width:24%"><col></colgroup>
+      <tr><th>#</th><th></th><th>Name</th><th>Notizen</th><th>Hausaufgaben</th></tr>${rows}
     </table></div>
     <h3>Hinzufügen</h3>
     <p class="hint">Ein Name pro Zeile, z. B. „Müller, Anna". Die Liste wird alphabetisch sortiert.</p>
@@ -2584,7 +2626,7 @@ function renderSchueler(m, kl) {
   </div>`;
   $("#btnSAdd").onclick = () => {
     const namen = $("#sNeu").value.split("\n").map(x => x.trim()).filter(Boolean);
-    for (const n of namen) kl.schueler.push({ id: uid(), name: n, notizen: [] });
+    for (const n of namen) kl.schueler.push({ id: uid(), name: n, notizen: [], hausaufgaben: [] });
     kl.schueler.sort((a, b) => a.name.localeCompare(b.name, "de"));
     markiereAenderung(); renderMain();
   };
@@ -2594,6 +2636,12 @@ function renderSchueler(m, kl) {
     markiereAenderung();
   });
   m.querySelectorAll("[data-snotiz]").forEach(b => b.onclick = () => notizenDialog(b.dataset.snotiz));
+  m.querySelectorAll("[data-haschnell]").forEach(b => b.onclick = () => {
+    const s = kl.schueler.find(x => x.id === b.dataset.haschnell);
+    s.hausaufgaben.push({ id: uid(), datum: heutigesDatum(), text: "" });
+    markiereAenderung(); renderMain();
+  });
+  m.querySelectorAll("[data-ha]").forEach(b => b.onclick = () => hausaufgabenDialog(b.dataset.ha));
   m.querySelectorAll("[data-sdel]").forEach(b => b.onclick = () => {
     const s = kl.schueler.find(x => x.id === b.dataset.sdel);
     if (!confirm(`${s.name} entfernen? Alle Noten dieser Person entfallen.`)) return;
@@ -2677,6 +2725,71 @@ function notizenDialog(sid) {
       zeichnen();
     };
     d.querySelector("#btnNotizSchliessen").onclick = () => { d.close(); d.remove(); renderMain(); };
+  }
+
+  zeichnen();
+  d.showModal();
+}
+
+// Dialog zum Nachbearbeiten/Löschen fehlender Hausaufgaben zu einem Schüler.
+// Die Schnellerfassung (ein Eintrag mit heutigem Datum, ohne Dialog) läuft über
+// den Button "+ HA fehlt (heute)" in der Schülertabelle; dieser Dialog dient nur
+// der Korrektur (Datum/Anmerkung ändern, Einträge löschen). Rein intern, kein Ausdruck.
+function hausaufgabenDialog(sid) {
+  const kl = klasse();
+  const s = kl.schueler.find(x => x.id === sid);
+  if (!s) return;
+  const d = document.createElement("dialog");
+  document.body.appendChild(d);
+
+  function zeichnen() {
+    const sortiert = [...s.hausaufgaben].sort((a, b) => b.datum.localeCompare(a.datum));
+    const zeilen = sortiert.map(h => `
+      <div class="row" style="align-items:flex-start;border-bottom:1px solid var(--line);padding:8px 0;margin:0" data-hazeile="${h.id}">
+        <input type="date" data-hadatum="${h.id}" value="${h.datum}" style="width:140px">
+        <input data-hatext="${h.id}" value="${escapeHtml(h.text || "")}" placeholder="Anmerkung (optional)" style="flex:1;min-width:180px">
+        <button class="small danger" data-hadel="${h.id}">✕ Löschen</button>
+      </div>`).join("");
+
+    d.innerHTML = `
+      <h2 style="margin-top:0">Fehlende Hausaufgaben — ${escapeHtml(s.name)}</h2>
+      <p class="hint">Nur intern sichtbar, nicht im Ausdruck.</p>
+      <div id="haListe">${zeilen || "<p class='hint'>Noch keine Einträge.</p>"}</div>
+      <h3>Neuer Eintrag</h3>
+      <div class="row" style="align-items:flex-start">
+        <input type="date" id="hnDatum" value="${heutigesDatum()}" style="width:140px">
+        <input id="hnText" placeholder="Anmerkung (optional)" style="flex:1;min-width:180px">
+      </div>
+      <div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px">
+        <button class="primary" id="btnHaAdd">+ Eintrag hinzufügen</button>
+        <button id="btnHaSchliessen">Schließen</button>
+      </div>`;
+
+    d.querySelectorAll("[data-hadatum]").forEach(inp => inp.onchange = () => {
+      const h = s.hausaufgaben.find(x => x.id === inp.dataset.hadatum);
+      h.datum = inp.value || heutigesDatum();
+      markiereAenderung(); zeichnen();
+    });
+    d.querySelectorAll("[data-hatext]").forEach(inp => inp.onchange = () => {
+      const h = s.hausaufgaben.find(x => x.id === inp.dataset.hatext);
+      h.text = inp.value.trim();
+      markiereAenderung(); zeichnen();
+    });
+    d.querySelectorAll("[data-hadel]").forEach(btn => btn.onclick = () => {
+      if (!confirm("Diesen Eintrag löschen?")) return;
+      s.hausaufgaben = s.hausaufgaben.filter(x => x.id !== btn.dataset.hadel);
+      markiereAenderung(); zeichnen();
+    });
+    d.querySelector("#btnHaAdd").onclick = () => {
+      s.hausaufgaben.push({
+        id: uid(),
+        datum: d.querySelector("#hnDatum").value || heutigesDatum(),
+        text: d.querySelector("#hnText").value.trim()
+      });
+      markiereAenderung();
+      zeichnen();
+    };
+    d.querySelector("#btnHaSchliessen").onclick = () => { d.close(); d.remove(); renderMain(); };
   }
 
   zeichnen();
