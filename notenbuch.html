@@ -749,6 +749,19 @@
   }
 
   .print-only { display: none; }
+  #haDruck { display: none; }
+  @media print {
+    body.druck-ha > *:not(#haDruck) { display: none !important; }
+    body.druck-ha #haDruck { display: block; padding: 0; color: #000; background: #fff; }
+    #haDruck h2 { font-size: 16px; margin: 0 0 4px; }
+    #haDruck p { font-size: 11px; margin: 0 0 10px; }
+    #haDruck table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    #haDruck th, #haDruck td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
+    #haDruck .ha-druck-name { white-space: nowrap; font-weight: 600; width: 1%; }
+    #haDruck .ha-druck-anz { text-align: center; width: 1%; }
+    #haDruck .ha-druck-eintrag { white-space: nowrap; margin-right: 10px; display: inline-block; }
+    #haDruck tr { break-inside: avoid; }
+  }
   @media print {
     header, nav.klassen, nav.views, .footerbar, .update-banner, .undo-toast, #exportBar { display: none !important; }
     body { background: #fff; }
@@ -2583,23 +2596,29 @@ function renderLeistungEingabe(m, kl) {
 
 /* ---------- Schüler ---------- */
 
-// Gesamtliste aller fehlenden Hausaufgaben der Klasse als CSV (je Schüler, chronologisch).
-function exportHausaufgabenCSV(kl) {
-  const rows = [["Schüler/in", "Datum", "Bemerkung"]];
-  const sortiert = [...kl.schueler].sort((a, b) => a.name.localeCompare(b.name, "de"));
-  for (const s of sortiert) {
-    for (const h of [...(s.hausaufgaben || [])].sort((a, b) => a.datum.localeCompare(b.datum))) {
-      rows.push([s.name, h.datum ? datumDeutsch(h.datum) : "", h.text || "HA fehlt"]);
-    }
-  }
-  if (rows.length === 1) { alert("Es sind keine fehlenden Hausaufgaben erfasst."); return; }
-  const csv = rows.map(r => r.map(csvEscape).join(";")).join("\r\n");
-  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${kl.name}_${kl.fach}_Fehlende_Hausaufgaben.csv`.replace(/\s+/g, "_");
-  a.click();
-  URL.revokeObjectURL(a.href);
+// Gesamtliste fehlender Hausaufgaben als Druckansicht (-> "Als PDF speichern"):
+// alle Schüler, jeder Name genau einmal, daneben alle Einträge chronologisch.
+function exportHausaufgabenPDF(kl) {
+  const zeilen = [...kl.schueler].sort((a, b) => a.name.localeCompare(b.name, "de")).map(s => {
+    const eintraege = [...(s.hausaufgaben || [])].sort((a, b) => a.datum.localeCompare(b.datum))
+      .map(h => `<span class="ha-druck-eintrag">${h.datum ? datumDeutsch(h.datum) : "–"}${h.text ? " (" + escapeHtml(h.text) + ")" : ""}</span>`)
+      .join(" ");
+    return `<tr><td class="ha-druck-name">${escapeHtml(s.name)}</td><td class="ha-druck-anz">${(s.hausaufgaben || []).length || ""}</td><td>${eintraege}</td></tr>`;
+  }).join("");
+  const el = document.createElement("div");
+  el.id = "haDruck";
+  el.innerHTML = `<h2>Fehlende Hausaufgaben — ${escapeHtml(kl.name)} ${escapeHtml(kl.fach || "")}</h2>
+    <p>Stand: ${datumDeutsch(heutigesDatum())}</p>
+    <table><tr><th>Schüler/in</th><th>Anzahl</th><th>Fehlende Hausaufgaben (Datum)</th></tr>${zeilen}</table>`;
+  document.body.appendChild(el);
+  document.body.classList.add("druck-ha");
+  const aufraeumen = () => {
+    document.body.classList.remove("druck-ha");
+    el.remove();
+    window.removeEventListener("afterprint", aufraeumen);
+  };
+  window.addEventListener("afterprint", aufraeumen);
+  window.print();
 }
 
 function renderSchueler(m, kl) {
@@ -2635,7 +2654,7 @@ function renderSchueler(m, kl) {
   m.innerHTML = `<div class="card">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
       <h2>Schülerliste (${kl.schueler.length})</h2>
-      <button class="small action" id="btnHAExport" title="Alle fehlenden Hausaufgaben dieser Klasse als CSV exportieren">⬇ Fehlende HA exportieren (CSV)</button>
+      <button class="small action" id="btnHAExport" title="Alle fehlenden Hausaufgaben dieser Klasse als PDF-Liste drucken/speichern">⬇ Fehlende HA als PDF</button>
     </div>
     <div class="table-scroll"><table class="schueler-tabelle">
       <colgroup><col style="width:36px"><col style="width:40px"><col style="width:24%"><col style="width:24%"><col></colgroup>
@@ -2646,7 +2665,7 @@ function renderSchueler(m, kl) {
     <textarea id="sNeu" rows="4" style="width:100%;max-width:560px" placeholder="Müller, Anna&#10;Schmidt, Ben"></textarea><br>
     <button class="primary" id="btnSAdd" style="margin-top:8px">Hinzufügen</button>
   </div>`;
-  $("#btnHAExport").onclick = () => exportHausaufgabenCSV(kl);
+  $("#btnHAExport").onclick = () => exportHausaufgabenPDF(kl);
   $("#btnSAdd").onclick = () => {
     const namen = $("#sNeu").value.split("\n").map(x => x.trim()).filter(Boolean);
     for (const n of namen) kl.schueler.push({ id: uid(), name: n, notizen: [], hausaufgaben: [] });
