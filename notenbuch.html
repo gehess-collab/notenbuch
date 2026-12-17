@@ -749,7 +749,21 @@
   }
 
   .print-only { display: none; }
-  #haDruck { display: none; }
+  #haDruck, #tlDruck { display: none; }
+  .tl-panel { flex-basis: 100%; border: 1px solid var(--border, #c8ccd4); border-radius: 6px; padding: 10px; margin-top: 4px; }
+  .tl-panel label { display: inline-flex; align-items: center; gap: 4px; margin-right: 14px; }
+  @media print {
+    body.druck-tl > *:not(#tlDruck) { display: none !important; }
+    body.druck-tl #tlDruck { display: block; padding: 0; color: #000; background: #fff; }
+    #tlDruck h2 { font-size: 16px; margin: 0 0 4px; }
+    #tlDruck p { font-size: 11px; margin: 0 0 10px; }
+    #tlDruck table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    #tlDruck th, #tlDruck td { border: 1px solid #999; padding: 4px 6px; text-align: center; vertical-align: middle; }
+    #tlDruck th small { font-weight: 400; display: block; }
+    #tlDruck .tl-name { text-align: left; white-space: nowrap; font-weight: 600; }
+    #tlDruck .tl-schnitt { font-weight: 700; }
+    #tlDruck tr { break-inside: avoid; }
+  }
   @media print {
     body.druck-ha > *:not(#haDruck) { display: none !important; }
     body.druck-ha #haDruck { display: block; padding: 0; color: #000; background: #fff; }
@@ -1843,6 +1857,14 @@ function renderUebersicht(m, kl) {
     <div class="row" id="exportBar" style="margin-bottom:10px">
       <button class="small" id="btnCSV">CSV exportieren</button>
       <button class="small" id="btnPDF">Drucken / PDF</button>
+      <button class="small" id="btnTL" title="Einzelne Kategorien (z. B. mündliche Noten) als eigene Liste drucken">Teilleistungen drucken</button>
+      <div class="tl-panel" id="tlPanel" hidden>
+        <div style="margin-bottom:6px"><strong>Kategorien:</strong><br>${aktiveKategorien(kl).filter(k => kl.leistungen.some(l => l.typ === k.id))
+          .map(k => `<label><input type="checkbox" data-tlkat="${escapeHtml(k.id)}"> ${escapeHtml(k.label)}</label>`).join("")}</div>
+        <div style="margin-bottom:6px"><strong>Halbjahr:</strong>
+          <select id="tlHj"><option value="0">Beide</option><option value="1">HJ 1</option><option value="2">HJ 2</option></select></div>
+        <button class="small action" id="btnTLDruck">Drucken / PDF</button>
+      </div>
     </div>
     <h2>Gesamtübersicht — ${escapeHtml(kl.name)} ${escapeHtml(kl.fach)} (${escapeHtml(kl.schuljahr)})${kl.notensystem === "np" ? " · Kursstufe (NP)" : ""}</h2>
     ${kennzahlen}
@@ -1858,6 +1880,12 @@ function renderUebersicht(m, kl) {
   m.querySelectorAll("[data-auszug]").forEach(b => b.onclick = () => { offenerAuszugSid = b.dataset.auszug; renderMain(); });
   $("#btnCSV").onclick = () => exportCSV(kl);
   $("#btnPDF").onclick = () => window.print();
+  $("#btnTL").onclick = () => { const p = $("#tlPanel"); p.hidden = !p.hidden; };
+  $("#btnTLDruck").onclick = () => {
+    const ids = [...m.querySelectorAll("[data-tlkat]:checked")].map(c => c.dataset.tlkat);
+    if (!ids.length) return alert("Bitte mindestens eine Kategorie wählen.");
+    exportTeilleistungenPDF(kl, ids, parseInt($("#tlHj").value, 10) || null);
+  };
 }
 
 function zellHalbjahr(kl, sid, hj, dez, override) {
@@ -2614,6 +2642,43 @@ function exportHausaufgabenPDF(kl) {
   document.body.classList.add("druck-ha");
   const aufraeumen = () => {
     document.body.classList.remove("druck-ha");
+    el.remove();
+    window.removeEventListener("afterprint", aufraeumen);
+  };
+  window.addEventListener("afterprint", aufraeumen);
+  window.print();
+}
+
+// Druckliste einzelner Teilleistungen (z. B. nur "Mündlich"): gewählte Kategorien (nach eigenem Typ,
+// auch gefaltete), optional nur ein Halbjahr; je Schüler die Einzelnoten plus Schnitt der gewählten Leistungen.
+function exportTeilleistungenPDF(kl, katIds, hj) {
+  const sys = kl.notensystem;
+  const ls = kl.leistungen
+    .filter(l => katIds.includes(l.typ) && (!hj || l.halbjahr === hj))
+    .sort((a, b) => (a.datum || "").localeCompare(b.datum || ""));
+  if (!ls.length) { alert("Für diese Auswahl gibt es keine Leistungen."); return; }
+  const nk = sys === "np" ? 0 : 2;
+  const kopf = ls.map(l => `<th>${escapeHtml(l.titel)}<small>${l.datum ? datumDeutsch(l.datum) + " · " : ""}HJ${l.halbjahr} · Faktor ${fmtFaktor(l.gewicht || 1)}</small></th>`).join("");
+  const zeilen = [...kl.schueler].sort((a, b) => a.name.localeCompare(b.name, "de")).map(s => {
+    let sumW = 0, sumN = 0;
+    const zellen = ls.map(l => {
+      const n = leistungsNote(l, s.id);
+      if (n === null) return "<td>–</td>";
+      if (!(l.modus === "tendenz" && !l.uebernehmen)) { const w = l.gewicht || 1; sumW += w; sumN += n * w; }
+      return `<td>${fmt(n, nk)}</td>`;
+    }).join("");
+    return `<tr><td class="tl-name">${escapeHtml(s.name)}</td>${zellen}<td class="tl-schnitt">${sumW > 0 ? fmt(sumN / sumW, 2) : "–"}</td></tr>`;
+  }).join("");
+  const katText = katIds.map(id => escapeHtml(kategorieLabel(kl, id))).join(", ");
+  const el = document.createElement("div");
+  el.id = "tlDruck";
+  el.innerHTML = `<h2>${katText} — ${escapeHtml(kl.name)} ${escapeHtml(kl.fach || "")}</h2>
+    <p>${escapeHtml(kl.schuljahr || "")}${hj ? " · Halbjahr " + hj : ""}${sys === "np" ? " · Kursstufe (NP)" : ""} · Stand: ${datumDeutsch(heutigesDatum())}</p>
+    <table><tr><th>Schüler/in</th>${kopf}<th>Ø</th></tr>${zeilen}</table>`;
+  document.body.appendChild(el);
+  document.body.classList.add("druck-tl");
+  const aufraeumen = () => {
+    document.body.classList.remove("druck-tl");
     el.remove();
     window.removeEventListener("afterprint", aufraeumen);
   };
