@@ -543,6 +543,7 @@
   /* ---------- Notenchips ---------- */
   .grade {
     display: inline-block;
+    position: relative;
     min-width: 44px;
     text-align: center;
     padding: 1px 8px;
@@ -568,12 +569,16 @@
     }
   }
   .borderline { box-shadow: 0 0 0 2px var(--warn); }
+  .grade .mark { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 1px; font-size: 0.9em; color: var(--text, inherit); }
   .dec {
     display: inline-block;
+    min-width: 6.6em; /* feste Breite, damit ein zweistelliger Schnitt (Ø 10,50) die Chips nicht verschiebt */
+    text-align: right;
+    box-sizing: border-box;
     font-size: 0.7rem;
     font-weight: 600;
     color: var(--dec-ink);
-    margin-left: 6px;
+    margin-left: 10px;
     padding: 1px 7px;
     border-radius: 5px;
     background: rgba(var(--muted-rgb), 0.16);
@@ -1140,7 +1145,10 @@ function gradeClass(x, system) {
 }
 function chip(x, nk, borderline = false, system, mark = "") {
   if (x === null) return '<span class="grade">–</span>';
-  return `<span class="grade ${gradeClass(x, system)} ${borderline ? "borderline" : ""}">${fmt(x, nk)}${mark}</span>`;
+  // Marker (z. B. "•" = manuell festgelegt) steht absolut neben dem Chip, damit die Zahl selbst
+  // zentriert bleibt und alle Chips einer Spalte exakt gleich breit sind
+  const markHtml = mark.trim() ? `<span class="mark">${mark.trim()}</span>` : "";
+  return `<span class="grade ${gradeClass(x, system)} ${borderline ? "borderline" : ""}">${fmt(x, nk)}${markHtml}</span>`;
 }
 
 // Notenspiegel einer Leistung: Häufigkeit je ganzer Note/NP (Zwischenwerte gerundet) — für die
