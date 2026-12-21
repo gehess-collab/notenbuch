@@ -892,6 +892,13 @@ function kategorieVon(kl, id) {
 function aktiveKategorien(kl) {
   return (kl.kategorien || []).filter(k => k.aktiv);
 }
+// Spaltenreihenfolge in Übersicht/CSV: Klassenarbeit, GFS, Test, Mündlich; eigene Kategorien danach
+// (Array.sort ist stabil, die Reihenfolge der übrigen bleibt also erhalten).
+const UEBERSICHT_REIHENFOLGE = ["ka", "gfs", "test", "muendlich"];
+function uebersichtKategorien(kl) {
+  const pos = k => { const i = UEBERSICHT_REIHENFOLGE.indexOf(k.id); return i < 0 ? UEBERSICHT_REIHENFOLGE.length : i; };
+  return aktiveKategorien(kl).sort((a, b) => pos(a) - pos(b));
+}
 
 let state = neuerZustand();
 let fileHandle = null;
@@ -1705,10 +1712,10 @@ function csvEscape(v) {
 
 function exportCSV(kl) {
   const leistNachTyp = {};
-  for (const k of aktiveKategorien(kl)) leistNachTyp[k.id] = kl.leistungen.filter(l => l.typ === k.id);
+  for (const k of uebersichtKategorien(kl)) leistNachTyp[k.id] = kl.leistungen.filter(l => l.typ === k.id);
   const leistungenFlat = [];
   const header = ["Schüler/in"];
-  for (const k of aktiveKategorien(kl)) {
+  for (const k of uebersichtKategorien(kl)) {
     for (const l of leistNachTyp[k.id]) {
       header.push(`${l.titel} (HJ${l.halbjahr})`);
       leistungenFlat.push(l);
@@ -1762,11 +1769,11 @@ function renderUebersicht(m, kl) {
     return;
   }
   const leistNachTyp = {};
-  for (const k of aktiveKategorien(kl)) leistNachTyp[k.id] = kl.leistungen.filter(l => l.typ === k.id);
+  for (const k of uebersichtKategorien(kl)) leistNachTyp[k.id] = kl.leistungen.filter(l => l.typ === k.id);
 
   let kopf1 = "<tr><th rowspan='2'>Schüler/in</th>";
   let kopf2 = "<tr>";
-  for (const k of aktiveKategorien(kl)) {
+  for (const k of uebersichtKategorien(kl)) {
     const ls = leistNachTyp[k.id];
     if (ls.length === 0) continue;
     const zielId = kategorieVon(kl, k.id);
@@ -1790,7 +1797,7 @@ function renderUebersicht(m, kl) {
   const hj1Dez = [], hj2Dez = [], jahrDez = [];
   for (const s of kl.schueler) {
     rows += `<tr><td><div class="schueler-zelle"><strong>${escapeHtml(s.name)}</strong><button class="small icon-btn" data-auszug="${s.id}" title="Einzelauszug für ${escapeHtml(s.name)} öffnen" aria-label="Einzelauszug für ${escapeHtml(s.name)} öffnen">↗</button></div></td>`;
-    for (const k of aktiveKategorien(kl)) {
+    for (const k of uebersichtKategorien(kl)) {
       for (const l of leistNachTyp[k.id]) {
         const n = leistungsNote(l, s.id);
         const tipp = l.modus === "note" ? "Anklicken zum Ändern der Note" : "Anklicken: Eingabemaske dieser Leistung öffnen";
@@ -1819,7 +1826,7 @@ function renderUebersicht(m, kl) {
   /* Ø-Zeile: Klassendurchschnitt je Leistung + je Gesamtspalte (fehlende Einträge zählen nicht mit) */
   const mittel = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   let avgZellen = "";
-  for (const k of aktiveKategorien(kl)) {
+  for (const k of uebersichtKategorien(kl)) {
     for (const l of leistNachTyp[k.id]) {
       const noten = kl.schueler.map(s => leistungsNote(l, s.id)).filter(n => n !== null);
       avgZellen += `<td class="num" style="background:${hjFarbe(l.halbjahr)}">${fmt(mittel(noten), 2)}</td>`;
@@ -1868,7 +1875,7 @@ function renderUebersicht(m, kl) {
       <button class="small" id="btnPDF">Drucken / PDF</button>
       <button class="small" id="btnTL" title="Einzelne Kategorien (z. B. mündliche Noten) als eigene Liste drucken">Teilleistungen drucken</button>
       <div class="tl-panel" id="tlPanel" hidden>
-        <div style="margin-bottom:6px"><strong>Kategorien:</strong><br>${aktiveKategorien(kl).filter(k => kl.leistungen.some(l => l.typ === k.id))
+        <div style="margin-bottom:6px"><strong>Kategorien:</strong><br>${uebersichtKategorien(kl).filter(k => kl.leistungen.some(l => l.typ === k.id))
           .map(k => `<label><input type="checkbox" data-tlkat="${escapeHtml(k.id)}"> ${escapeHtml(k.label)}</label>`).join("")}</div>
         <div style="margin-bottom:6px"><strong>Halbjahr:</strong>
           <select id="tlHj"><option value="0">Beide</option><option value="1">HJ 1</option><option value="2">HJ 2</option></select></div>
