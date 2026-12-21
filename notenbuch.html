@@ -569,6 +569,8 @@
     }
   }
   .borderline { box-shadow: 0 0 0 2px var(--warn); }
+  /* Leistungsspalten der Übersicht: alle gleich breit, lange Titel brechen um statt die Spalte aufzuweiten */
+  table.num .lcol { width: 76px; min-width: 76px; max-width: 76px; overflow-wrap: anywhere; }
   .grade .mark { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 1px; font-size: 0.9em; color: var(--text, inherit); }
   .dec {
     display: inline-block;
@@ -1781,7 +1783,7 @@ function renderUebersicht(m, kl) {
       ? `${escapeHtml(k.label)} (zählt zu ${escapeHtml(kategorieLabel(kl, zielId))})`
       : `${escapeHtml(k.label)} (${k.gewicht} %)`;
     kopf1 += `<th colspan="${ls.length}">${label}</th>`;
-    for (const l of ls) kopf2 += `<th style="background:${hjFarbe(l.halbjahr, true)}" title="${escapeHtml(l.titel)} · HJ${l.halbjahr} · Faktor ${fmtFaktor(l.gewicht)}">${escapeHtml(kurz(l.titel))}<br><span style="font-weight:400;color:var(--muted)">HJ${l.halbjahr}</span></th>`;
+    for (const l of ls) kopf2 += `<th class="lcol" style="background:${hjFarbe(l.halbjahr, true)}" title="${escapeHtml(l.titel)} · HJ${l.halbjahr} · Faktor ${fmtFaktor(l.gewicht)}">${escapeHtml(kurz(l.titel))}<br><span style="font-weight:400;color:var(--muted)">HJ${l.halbjahr}</span></th>`;
   }
   kopf1 += kl.notensystem === "np"
     ? `<th rowspan='2' style="background:${hjFarbe(1, true)}">HJ 1<br><span style='font-weight:400'>Endnote (NP)</span></th>` +
@@ -1801,7 +1803,7 @@ function renderUebersicht(m, kl) {
       for (const l of leistNachTyp[k.id]) {
         const n = leistungsNote(l, s.id);
         const tipp = l.modus === "note" ? "Anklicken zum Ändern der Note" : "Anklicken: Eingabemaske dieser Leistung öffnen";
-        rows += `<td class="num" style="cursor:pointer;background:${hjFarbe(l.halbjahr)}" data-lnote="${l.id}" data-sid="${s.id}" title="${tipp}">${n === null ? "–" : chip(n, l.system === "np" ? 0 : 2, false, l.system)}</td>`;
+        rows += `<td class="num lcol" style="cursor:pointer;background:${hjFarbe(l.halbjahr)}" data-lnote="${l.id}" data-sid="${s.id}" title="${tipp}">${n === null ? "–" : chip(n, l.system === "np" ? 0 : 2, false, l.system)}</td>`;
       }
     }
     const ov = kl.overrides[s.id] || {};
@@ -1829,7 +1831,7 @@ function renderUebersicht(m, kl) {
   for (const k of uebersichtKategorien(kl)) {
     for (const l of leistNachTyp[k.id]) {
       const noten = kl.schueler.map(s => leistungsNote(l, s.id)).filter(n => n !== null);
-      avgZellen += `<td class="num" style="background:${hjFarbe(l.halbjahr)}">${fmt(mittel(noten), 2)}</td>`;
+      avgZellen += `<td class="num lcol" style="background:${hjFarbe(l.halbjahr)}">${fmt(mittel(noten), 2)}</td>`;
     }
   }
   avgZellen += `<td class="num" style="background:${hjFarbe(1, true)}">${fmt(mittel(hj1Dez), 2)}</td><td class="num" style="background:${hjFarbe(2, true)}">${fmt(mittel(hj2Dez), 2)}</td>`;
