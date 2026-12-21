@@ -1793,7 +1793,8 @@ function renderUebersicht(m, kl) {
     for (const k of aktiveKategorien(kl)) {
       for (const l of leistNachTyp[k.id]) {
         const n = leistungsNote(l, s.id);
-        rows += `<td class="num" style="background:${hjFarbe(l.halbjahr)}">${n === null ? "–" : chip(n, l.system === "np" ? 0 : 2, false, l.system)}</td>`;
+        const tipp = l.modus === "note" ? "Anklicken zum Ändern der Note" : "Anklicken: Eingabemaske dieser Leistung öffnen";
+        rows += `<td class="num" style="cursor:pointer;background:${hjFarbe(l.halbjahr)}" data-lnote="${l.id}" data-sid="${s.id}" title="${tipp}">${n === null ? "–" : chip(n, l.system === "np" ? 0 : 2, false, l.system)}</td>`;
       }
     }
     const ov = kl.overrides[s.id] || {};
@@ -1886,6 +1887,9 @@ function renderUebersicht(m, kl) {
     el.onclick = () => overrideDialog(el.dataset.ov, el.dataset.sid);
   });
   m.querySelectorAll("[data-auszug]").forEach(b => b.onclick = () => { offenerAuszugSid = b.dataset.auszug; renderMain(); });
+  m.querySelectorAll("[data-lnote]").forEach(el => {
+    el.onclick = () => teilnoteBearbeiten(el.dataset.lnote, el.dataset.sid);
+  });
   $("#btnCSV").onclick = () => exportCSV(kl);
   $("#btnPDF").onclick = () => window.print();
   $("#btnTL").onclick = () => { const p = $("#tlPanel"); p.hidden = !p.hidden; };
@@ -1894,6 +1898,32 @@ function renderUebersicht(m, kl) {
     if (!ids.length) return alert("Bitte mindestens eine Kategorie wählen.");
     exportTeilleistungenPDF(kl, ids, parseInt($("#tlHj").value, 10) || null);
   };
+}
+
+// Teilnote direkt in der Übersicht ändern. Nur bei „Note direkt" gibt es ein eigenes Notenfeld;
+// bei Punkten/Diktat/Tendenz wird die Note berechnet, daher dort stattdessen die Eingabemaske öffnen.
+function teilnoteBearbeiten(lid, sid) {
+  const kl = klasse();
+  const l = kl.leistungen.find(x => x.id === lid);
+  const s = kl.schueler.find(x => x.id === sid);
+  if (!l || !s) return;
+  if (l.modus !== "note") { offeneLeistung = l.id; return renderMain(); }
+  const np = l.system === "np";
+  const minVal = np ? 0 : 1, maxVal = np ? 15 : 6;
+  const e = l.noten[sid];
+  const eingabe = prompt(
+    `${s.name} — ${l.titel}: Note (${minVal}–${maxVal}) festlegen.\nLeer lassen = nicht vorgesehen (Eintrag entfernen).`,
+    e && e.note != null ? String(e.note).replace(".", ",") : ""
+  );
+  if (eingabe === null) return;
+  if (eingabe.trim() === "") delete l.noten[sid];
+  else {
+    const v = parseFloat(eingabe.replace(",", "."));
+    if (isNaN(v) || v < minVal || v > maxVal) return alert(`Bitte einen Wert zwischen ${minVal} und ${maxVal} eingeben.`);
+    l.noten[sid] = { note: v };
+  }
+  markiereAenderung();
+  renderMain();
 }
 
 function zellHalbjahr(kl, sid, hj, dez, override) {
